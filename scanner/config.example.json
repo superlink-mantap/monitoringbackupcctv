@@ -1,0 +1,7 @@
+{
+  "root_folder": "D:\\\\Recordfile",
+  "ingest_url": "https://YOUR_PROJECT.supabase.co/functions/v1/ingest-scan",
+  "scanner_token": "REPLACE_WITH_LONG_SECRET",
+  "scanner_name": "CCTV Windows Scanner",
+  "interval_minutes": 30
+}
