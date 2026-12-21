@@ -78,6 +78,39 @@ const colors = {
   red: "#dc2626",
 };
 
+/**
+ * Mengambil periode bulan berjalan berdasarkan zona waktu Jakarta.
+ * Contoh:
+ * Desember 2026 -> 2026-12-01 sampai sebelum 2027-01-01.
+ */
+function getJakartaMonthRange() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+
+  const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
+
+  const nextMonthDate = new Date(Date.UTC(year, month, 1));
+  const nextMonthStart = nextMonthDate.toISOString().slice(0, 10);
+
+  const monthName = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+
+  return {
+    startDate,
+    nextMonthStart,
+    monthName,
+  };
+}
+
 function getStatus(run: Run | null): Device["status"] {
   if (!run?.scanned_at) return "BELUM SCAN";
 
@@ -164,6 +197,8 @@ function App() {
   );
   const [selectedDate, setSelectedDate] = useState("");
 
+  const currentMonth = getJakartaMonthRange();
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
@@ -181,6 +216,9 @@ function App() {
     setError("");
 
     try {
+      // Filter alert hanya untuk bulan kalender berjalan WIB.
+      const monthRange = getJakartaMonthRange();
+
       const [
         { data: runs, error: runError },
         { data: alertRows, error: alertError },
@@ -190,9 +228,14 @@ function App() {
           .select("id, scanner_name, root_path, scanned_at")
           .order("scanned_at", { ascending: false })
           .limit(1000),
+
         supabase
           .from("cctv_notification_logs")
-          .select("id, scanner_code, backup_date, detected_at, resolved_at, email_sent_at")
+          .select(
+            "id, scanner_code, backup_date, detected_at, resolved_at, email_sent_at"
+          )
+          .gte("backup_date", monthRange.startDate)
+          .lt("backup_date", monthRange.nextMonthStart)
           .order("detected_at", { ascending: false })
           .limit(2000),
       ]);
@@ -233,6 +276,7 @@ function App() {
 
       const result: Device[] = LOCATIONS.map((location) => {
         const run = latestByCode.get(location.code) || null;
+
         const days = run
           ? backupRows.filter((day) => day.scan_run_id === run.id)
           : [];
@@ -300,6 +344,7 @@ function App() {
     notScanned: devices.filter((d) => d.status === "BELUM SCAN").length,
   }), [devices]);
 
+  // Seluruh data alert di state sudah dibatasi pada bulan berjalan.
   const activeAlerts = alerts.filter((a) => !a.resolved_at);
   const resolvedAlerts = alerts.filter((a) => !!a.resolved_at);
   const sentAlerts = alerts.filter((a) => !!a.email_sent_at);
@@ -320,6 +365,7 @@ function App() {
   );
 
   const firstDay = new Date(`${selectedMonth}-01T00:00:00`).getDay();
+
   const daysInMonth = new Date(
     Number(selectedMonth.slice(0, 4)),
     Number(selectedMonth.slice(5, 7)),
@@ -339,6 +385,7 @@ function App() {
     ? allRuns.filter((run) => run.scanner_name === selected.code).slice(0, 10)
     : [];
 
+  // Alert detail lokasi juga otomatis hanya bulan berjalan.
   const selectedAlerts = selected
     ? alerts.filter((alert) => alert.scanner_code === selected.code)
     : [];
@@ -400,6 +447,7 @@ function App() {
                 </td>
               </tr>
             ))}
+
             {rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="empty-cell">
@@ -477,9 +525,11 @@ function App() {
 
         <div className="top-actions">
           <span className="connection"><span /> CONNECTED</span>
+
           <button className="icon-button" onClick={loadData} title="Refresh">
             <RefreshCw size={17} className={loading ? "spin" : ""} />
           </button>
+
           <button className="icon-button" onClick={handleLogout} title="Keluar">
             <LogOut size={17} />
           </button>
@@ -505,6 +555,7 @@ function App() {
                 <h1>{selected.name}</h1>
                 <p>Kode UK: {selected.code}</p>
               </div>
+
               <span className="status-pill" style={statusStyle(selected.status)}>
                 {selected.status}
               </span>
@@ -518,19 +569,26 @@ function App() {
                   <small>Folder tanggal</small>
                 </div>
               </div>
+
               <div className="detail-stat">
                 <File size={18} />
                 <div>
                   <strong>
-                    {selected.days.reduce((sum, day) => sum + (day.total_files || 0), 0).toLocaleString("id-ID")}
+                    {selected.days.reduce(
+                      (sum, day) => sum + (day.total_files || 0),
+                      0
+                    ).toLocaleString("id-ID")}
                   </strong>
                   <small>Total file</small>
                 </div>
               </div>
+
               <div className="detail-stat">
                 <Clock3 size={18} />
                 <div>
-                  <strong className="small-value">{formatDate(selected.run?.scanned_at)}</strong>
+                  <strong className="small-value">
+                    {formatDate(selected.run?.scanned_at)}
+                  </strong>
                   <small>Scan terakhir</small>
                 </div>
               </div>
@@ -542,6 +600,7 @@ function App() {
                   <h2><CalendarDays size={18} /> Kalender Backup</h2>
                   <p>Tanggal hijau menandakan folder backup tersedia.</p>
                 </div>
+
                 <input
                   className="month-input"
                   type="month"
@@ -557,8 +616,10 @@ function App() {
                 {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((day) => (
                   <div className="calendar-weekday" key={day}>{day}</div>
                 ))}
+
                 {calendarCells.map((day, index) => {
                   if (!day) return <div key={`blank-${index}`} />;
+
                   const key = `${selectedMonth}-${String(day).padStart(2, "0")}`;
                   const hasBackup = backupDateSet.has(key);
 
@@ -570,7 +631,9 @@ function App() {
                         hasBackup ? "has-backup" : "",
                         selectedDate === key ? "chosen" : "",
                       ].join(" ")}
-                      onClick={() => setSelectedDate(selectedDate === key ? "" : key)}
+                      onClick={() =>
+                        setSelectedDate(selectedDate === key ? "" : key)
+                      }
                     >
                       {day}
                     </button>
@@ -594,8 +657,12 @@ function App() {
                       : "Daftar folder tanggal yang berhasil dipindai"}
                   </p>
                 </div>
+
                 {selectedDate && (
-                  <button className="text-button" onClick={() => setSelectedDate("")}>
+                  <button
+                    className="text-button"
+                    onClick={() => setSelectedDate("")}
+                  >
                     Semua tanggal
                   </button>
                 )}
@@ -612,6 +679,7 @@ function App() {
                       <th>File Terakhir</th>
                     </tr>
                   </thead>
+
                   <tbody>
                     {visibleDays.map((day, index) => (
                       <tr key={day.id || `${day.backup_date}-${index}`}>
@@ -622,6 +690,7 @@ function App() {
                         <td>{formatDate(day.latest_file_modified_at)}</td>
                       </tr>
                     ))}
+
                     {visibleDays.length === 0 && (
                       <tr>
                         <td colSpan={5} className="empty-cell">
@@ -638,9 +707,12 @@ function App() {
               <div className="section-title">
                 <div>
                   <h2><Bell size={17} /> Peringatan Backup Lokasi Ini</h2>
-                  <p>Riwayat peringatan backup untuk {selected.name}.</p>
+                  <p>
+                    Riwayat peringatan bulan {currentMonth.monthName} untuk {selected.name}.
+                  </p>
                 </div>
               </div>
+
               {renderAlertsTable(selectedAlerts)}
             </section>
 
@@ -651,10 +723,13 @@ function App() {
                   <p>10 aktivitas scan terakhir dari lokasi ini.</p>
                 </div>
               </div>
+
               <div className="history-list">
                 {selectedHistory.map((run) => (
                   <div className="history-row" key={run.id}>
-                    <div className="history-icon"><RefreshCw size={15} /></div>
+                    <div className="history-icon">
+                      <RefreshCw size={15} />
+                    </div>
                     <div>
                       <strong>Scan berhasil dikirim</strong>
                       <small>{formatDate(run.scanned_at)}</small>
@@ -662,6 +737,7 @@ function App() {
                     <span className="history-code">{selected.code}</span>
                   </div>
                 ))}
+
                 {selectedHistory.length === 0 && (
                   <div className="empty-cell">Belum ada riwayat scan.</div>
                 )}
@@ -676,7 +752,10 @@ function App() {
                 <h1>Monitoring Backup CCTV</h1>
                 <p>Pemantauan 13 PC CCTV dari seluruh lokasi UK.</p>
               </div>
-              <div className="updated-label"><ShieldCheck size={17} /> Data Cloud</div>
+
+              <div className="updated-label">
+                <ShieldCheck size={17} /> Data Cloud
+              </div>
             </div>
 
             <div className="summary-grid">
@@ -685,25 +764,29 @@ function App() {
                 <strong className="green-number">{totals.online}</strong>
                 <small>Dari 13 PC CCTV</small>
               </div>
+
               <div className="summary-card">
                 <span className="summary-label">Terlambat</span>
                 <strong className="amber-number">{totals.late}</strong>
                 <small>Scan lebih dari 60 menit</small>
               </div>
+
               <div className="summary-card">
                 <span className="summary-label">Offline</span>
                 <strong className="red-number">{totals.offline}</strong>
                 <small>Scan lebih dari 90 menit</small>
               </div>
+
               <div className="summary-card">
                 <span className="summary-label">Belum scan</span>
                 <strong>{totals.notScanned}</strong>
                 <small>Belum mengirim data</small>
               </div>
+
               <div className="summary-card alert-summary">
                 <span className="summary-label">Backup terlewat</span>
                 <strong className="red-number">{activeAlerts.length}</strong>
-                <small>Peringatan belum selesai</small>
+                <small>Peringatan belum selesai bulan ini</small>
               </div>
             </div>
 
@@ -711,23 +794,45 @@ function App() {
               <div className="section-title">
                 <div>
                   <h2><AlertTriangle size={18} /> Peringatan Backup Terlewat</h2>
-                  <p>Data peringatan dari sistem notifikasi otomatis.</p>
+                  <p>
+                    Peringatan otomatis untuk bulan {currentMonth.monthName}.
+                  </p>
                 </div>
-                <span className="count-badge">{activeAlerts.length} aktif</span>
+
+                <span className="count-badge">
+                  {activeAlerts.length} aktif
+                </span>
               </div>
 
               <div className="alert-summary-row">
                 <div className="alert-mini">
-                  <div className="alert-mini-icon red"><CircleAlert size={17} /></div>
-                  <div><strong>{activeAlerts.length}</strong><small>Belum selesai</small></div>
+                  <div className="alert-mini-icon red">
+                    <CircleAlert size={17} />
+                  </div>
+                  <div>
+                    <strong>{activeAlerts.length}</strong>
+                    <small>Belum selesai</small>
+                  </div>
                 </div>
+
                 <div className="alert-mini">
-                  <div className="alert-mini-icon green"><CheckCircle2 size={17} /></div>
-                  <div><strong>{resolvedAlerts.length}</strong><small>Selesai</small></div>
+                  <div className="alert-mini-icon green">
+                    <CheckCircle2 size={17} />
+                  </div>
+                  <div>
+                    <strong>{resolvedAlerts.length}</strong>
+                    <small>Selesai</small>
+                  </div>
                 </div>
+
                 <div className="alert-mini">
-                  <div className="alert-mini-icon blue"><Mail size={17} /></div>
-                  <div><strong>{sentAlerts.length}</strong><small>Email terkirim</small></div>
+                  <div className="alert-mini-icon blue">
+                    <Mail size={17} />
+                  </div>
+                  <div>
+                    <strong>{sentAlerts.length}</strong>
+                    <small>Email terkirim</small>
+                  </div>
                 </div>
               </div>
 
@@ -738,15 +843,24 @@ function App() {
                     className={alertFilter === filter ? "alert-tab active" : "alert-tab"}
                     onClick={() => setAlertFilter(filter)}
                   >
-                    {filter === "BELUM SELESAI" ? "Belum selesai" : filter === "SELESAI" ? "Selesai" : "Semua"}
-                    {filter === "BELUM SELESAI" && <span>{activeAlerts.length}</span>}
+                    {filter === "BELUM SELESAI"
+                      ? "Belum selesai"
+                      : filter === "SELESAI"
+                      ? "Selesai"
+                      : "Semua"}
+
+                    {filter === "BELUM SELESAI" && (
+                      <span>{activeAlerts.length}</span>
+                    )}
                   </button>
                 ))}
               </div>
 
               {renderAlertsTable(displayedAlerts)}
+
               <div className="table-footer">
-                Menampilkan {displayedAlerts.length} peringatan. Data diperbarui saat tombol Refresh ditekan.
+                Menampilkan {displayedAlerts.length} peringatan bulan {currentMonth.monthName}.
+                Data diperbarui saat tombol Refresh ditekan.
               </div>
             </section>
 
@@ -754,22 +868,41 @@ function App() {
               <div className="section-title">
                 <div>
                   <h2><WifiOff size={18} /> Status Scanner</h2>
-                  <p>Scanner offline dan belum pernah mengirim data dipisahkan dari alert backup.</p>
+                  <p>
+                    Scanner offline dan belum pernah mengirim data dipisahkan dari alert backup.
+                  </p>
                 </div>
               </div>
 
               <div className="scanner-status-grid">
                 <div className="scanner-status-card">
-                  <div className="scanner-status-icon red"><WifiOff size={19} /></div>
-                  <div><strong>{totals.offline}</strong><small>Scanner offline</small></div>
+                  <div className="scanner-status-icon red">
+                    <WifiOff size={19} />
+                  </div>
+                  <div>
+                    <strong>{totals.offline}</strong>
+                    <small>Scanner offline</small>
+                  </div>
                 </div>
+
                 <div className="scanner-status-card">
-                  <div className="scanner-status-icon gray"><Camera size={19} /></div>
-                  <div><strong>{totals.notScanned}</strong><small>Belum pernah scan</small></div>
+                  <div className="scanner-status-icon gray">
+                    <Camera size={19} />
+                  </div>
+                  <div>
+                    <strong>{totals.notScanned}</strong>
+                    <small>Belum pernah scan</small>
+                  </div>
                 </div>
+
                 <div className="scanner-status-card">
-                  <div className="scanner-status-icon amber"><Clock3 size={19} /></div>
-                  <div><strong>{totals.late}</strong><small>Scan terlambat</small></div>
+                  <div className="scanner-status-icon amber">
+                    <Clock3 size={19} />
+                  </div>
+                  <div>
+                    <strong>{totals.late}</strong>
+                    <small>Scan terlambat</small>
+                  </div>
                 </div>
               </div>
             </section>
@@ -780,6 +913,7 @@ function App() {
                   <h2>Monitoring 13 UK</h2>
                   <p>Status koneksi dan backup setiap PC CCTV.</p>
                 </div>
+
                 <div className="table-tools">
                   <div className="search-box">
                     <Search size={16} />
@@ -789,6 +923,7 @@ function App() {
                       placeholder="Cari nama atau kode UK..."
                     />
                   </div>
+
                   <button className="refresh-button" onClick={loadData}>
                     <RefreshCw size={15} /> Refresh
                   </button>
@@ -808,6 +943,7 @@ function App() {
                       <th></th>
                     </tr>
                   </thead>
+
                   <tbody>
                     {filteredDevices.map((device) => (
                       <tr
@@ -818,24 +954,38 @@ function App() {
                         <td className="location-name">{device.name}</td>
                         <td>{device.code}</td>
                         <td>
-                          <span className="status-pill" style={statusStyle(device.status)}>
+                          <span
+                            className="status-pill"
+                            style={statusStyle(device.status)}
+                          >
                             {device.status}
                           </span>
                         </td>
                         <td>{device.days.length}</td>
                         <td>
-                          {device.days.reduce((sum, day) => sum + (day.total_files || 0), 0).toLocaleString("id-ID")}
+                          {device.days.reduce(
+                            (sum, day) => sum + (day.total_files || 0),
+                            0
+                          ).toLocaleString("id-ID")}
                         </td>
                         <td>{formatDate(device.run?.scanned_at)}</td>
-                        <td><ChevronLeft size={16} className="row-arrow" /></td>
+                        <td>
+                          <ChevronLeft size={16} className="row-arrow" />
+                        </td>
                       </tr>
                     ))}
+
                     {filteredDevices.length === 0 && (
-                      <tr><td colSpan={7} className="empty-cell">Lokasi UK tidak ditemukan.</td></tr>
+                      <tr>
+                        <td colSpan={7} className="empty-cell">
+                          Lokasi UK tidak ditemukan.
+                        </td>
+                      </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+
               <div className="table-footer">
                 Menampilkan {filteredDevices.length} dari {devices.length} lokasi UK
                 {loading && <span> · Memuat data...</span>}
@@ -843,7 +993,9 @@ function App() {
             </section>
 
             <section className="content-panel notification-info">
-              <div className="notification-info-icon"><Mail size={20} /></div>
+              <div className="notification-info-icon">
+                <Mail size={20} />
+              </div>
               <div>
                 <strong>Notifikasi email otomatis</strong>
                 <p>
@@ -855,6 +1007,7 @@ function App() {
             </section>
 
             {error && <div className="error">{error}</div>}
+
             <footer className="page-footer">
               CCTV Backup Monitor V4 Cloud · RO 12 Surabaya
             </footer>
