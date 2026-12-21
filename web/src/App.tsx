@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createClient, type Session } from "@supabase/supabase-js";
 import {
-  Camera, RefreshCw, LogOut, Search,
-  ChevronLeft, CalendarDays, Folder, File,
-  Clock3, ArrowLeft, ShieldCheck
+  Camera, RefreshCw, LogOut, Search, ChevronLeft,
+  CalendarDays, Folder, File, Clock3, ArrowLeft,
+  ShieldCheck, AlertTriangle, WifiOff, Mail,
+  CheckCircle2, Bell, CircleAlert
 } from "lucide-react";
 import "./App.css";
 
@@ -13,8 +14,6 @@ const supabase = createClient(
   import.meta.env.VITE_SUPABASE_ANON_KEY as string
 );
 
-// Username admin yang ditampilkan pada halaman login.
-// Email tetap digunakan secara internal untuk autentikasi Supabase.
 const ADMIN_USERNAME = "admin";
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL as string;
 
@@ -61,11 +60,19 @@ type Device = {
   status: "ONLINE" | "TERLAMBAT" | "OFFLINE" | "BELUM SCAN";
 };
 
+type AlertLog = {
+  id: string;
+  scanner_code: string;
+  backup_date: string;
+  detected_at: string | null;
+  resolved_at: string | null;
+  email_sent_at: string | null;
+};
+
+type AlertFilter = "SEMUA" | "BELUM SELESAI" | "SELESAI";
+
 const colors = {
-  ink: "#172033",
   muted: "#718096",
-  line: "#e8edf3",
-  blue: "#2563eb",
   green: "#15803d",
   amber: "#b45309",
   red: "#dc2626",
@@ -78,7 +85,7 @@ function getStatus(run: Run | null): Device["status"] {
     (Date.now() - new Date(run.scanned_at).getTime()) / 60000;
 
   if (minutes <= 60 && minutes >= -5) return "ONLINE";
-  if (minutes <= 90) return "TERLAMBAT";
+  if (minutes <= 90 && minutes >= -5) return "TERLAMBAT";
   return "OFFLINE";
 }
 
@@ -96,52 +103,65 @@ function formatDate(value?: string | null) {
   if (!value) return "-";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return value;
 
   return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
     day: "2-digit",
-    month: "2-digit",
+    month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
+function formatDay(value?: string | null) {
+  if (!value) return "-";
+
+  const parts = dateKey(value).split("-");
+  if (parts.length !== 3) return value;
+
+  return new Date(
+    Number(parts[0]),
+    Number(parts[1]) - 1,
+    Number(parts[2])
+  ).toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 function statusStyle(status: Device["status"]) {
   if (status === "ONLINE") {
-    return { color: colors.green, background: "#eaf7ef" };
+    return { color: "#15803d", background: "#eaf7ef" };
   }
-
   if (status === "TERLAMBAT") {
-    return { color: colors.amber, background: "#fff7e6" };
+    return { color: "#b45309", background: "#fff7e6" };
   }
-
   if (status === "OFFLINE") {
-    return { color: colors.red, background: "#fff0f0" };
+    return { color: "#dc2626", background: "#fff0f0" };
   }
-
   return { color: "#64748b", background: "#f1f5f9" };
 }
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
-
-  // Login menggunakan username admin, bukan email.
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
   const [devices, setDevices] = useState<Device[]>([]);
   const [allRuns, setAllRuns] = useState<Run[]>([]);
+  const [alerts, setAlerts] = useState<AlertLog[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [alertFilter, setAlertFilter] = useState<AlertFilter>("BELUM SELESAI");
 
   const [selectedMonth, setSelectedMonth] = useState(
     new Date().toISOString().slice(0, 7)
   );
-
   const [selectedDate, setSelectedDate] = useState("");
 
   useEffect(() => {
@@ -150,9 +170,7 @@ function App() {
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, currentSession) => {
-        setSession(currentSession);
-      }
+      (_event, currentSession) => setSession(currentSession)
     );
 
     return () => listener.subscription.unsubscribe();
@@ -163,23 +181,34 @@ function App() {
     setError("");
 
     try {
-      const { data: runs, error: runError } = await supabase
-        .from("scan_runs")
-        .select("id, scanner_name, root_path, scanned_at")
-        .order("scanned_at", { ascending: false })
-        .limit(500);
+      const [
+        { data: runs, error: runError },
+        { data: alertRows, error: alertError },
+      ] = await Promise.all([
+        supabase
+          .from("scan_runs")
+          .select("id, scanner_name, root_path, scanned_at")
+          .order("scanned_at", { ascending: false })
+          .limit(1000),
+        supabase
+          .from("cctv_notification_logs")
+          .select("id, scanner_code, backup_date, detected_at, resolved_at, email_sent_at")
+          .order("detected_at", { ascending: false })
+          .limit(2000),
+      ]);
 
       if (runError) throw runError;
+      if (alertError) throw alertError;
 
       const runList = (runs || []) as Run[];
       setAllRuns(runList);
+      setAlerts((alertRows || []) as AlertLog[]);
 
       const latestByCode = new Map<string, Run>();
 
       runList.forEach((run) => {
-        if (!latestByCode.has(run.scanner_name)) {
-          latestByCode.set(run.scanner_name, run);
-        }
+        const code = String(run.scanner_name || "").trim();
+        if (!latestByCode.has(code)) latestByCode.set(code, run);
       });
 
       const latestIds = Array.from(latestByCode.values()).map(
@@ -195,16 +224,15 @@ function App() {
             "id, scan_run_id, backup_date, folder_name, folder_path, direct_entries, direct_folders, total_files, latest_file_modified_at"
           )
           .in("scan_run_id", latestIds)
-          .order("backup_date", { ascending: false });
+          .order("backup_date", { ascending: false })
+          .limit(20000);
 
         if (backupError) throw backupError;
-
         backupRows = (backups || []) as Day[];
       }
 
       const result: Device[] = LOCATIONS.map((location) => {
         const run = latestByCode.get(location.code) || null;
-
         const days = run
           ? backupRows.filter((day) => day.scan_run_id === run.id)
           : [];
@@ -231,7 +259,6 @@ function App() {
     if (session) loadData();
   }, [session]);
 
-  // Login username admin dipetakan ke email Supabase.
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -242,9 +269,7 @@ function App() {
     }
 
     if (!ADMIN_EMAIL) {
-      setError(
-        "Email admin belum dikonfigurasi pada file .env.local."
-      );
+      setError("Email admin belum dikonfigurasi pada Vercel Environment Variables.");
       return;
     }
 
@@ -253,15 +278,12 @@ function App() {
       return;
     }
 
-    const { error: loginError } =
-      await supabase.auth.signInWithPassword({
-        email: ADMIN_EMAIL,
-        password,
-      });
+    const { error: loginError } = await supabase.auth.signInWithPassword({
+      email: ADMIN_EMAIL,
+      password,
+    });
 
-    if (loginError) {
-      setError("Username atau password salah.");
-    }
+    if (loginError) setError("Username atau password salah.");
   }
 
   async function handleLogout() {
@@ -271,26 +293,22 @@ function App() {
     setPassword("");
   }
 
-  const totals = useMemo(
-    () => ({
-      online: devices.filter((d) => d.status === "ONLINE").length,
-      late: devices.filter((d) => d.status === "TERLAMBAT").length,
-      offline: devices.filter((d) => d.status === "OFFLINE").length,
-      notScanned: devices.filter((d) => d.status === "BELUM SCAN").length,
-    }),
-    [devices]
-  );
+  const totals = useMemo(() => ({
+    online: devices.filter((d) => d.status === "ONLINE").length,
+    late: devices.filter((d) => d.status === "TERLAMBAT").length,
+    offline: devices.filter((d) => d.status === "OFFLINE").length,
+    notScanned: devices.filter((d) => d.status === "BELUM SCAN").length,
+  }), [devices]);
+
+  const activeAlerts = alerts.filter((a) => !a.resolved_at);
+  const resolvedAlerts = alerts.filter((a) => !!a.resolved_at);
+  const sentAlerts = alerts.filter((a) => !!a.email_sent_at);
 
   const filteredDevices = devices.filter((device) =>
-    `${device.name} ${device.code}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
+    `${device.name} ${device.code}`.toLowerCase().includes(search.toLowerCase())
   );
 
-  const selected = devices.find(
-    (device) => device.code === selectedCode
-  );
-
+  const selected = devices.find((device) => device.code === selectedCode);
   const selectedDays = selected?.days || [];
 
   const monthDays = selectedDays.filter(
@@ -301,10 +319,7 @@ function App() {
     monthDays.map((day) => dateKey(day.backup_date))
   );
 
-  const firstDay = new Date(
-    `${selectedMonth}-01T00:00:00`
-  ).getDay();
-
+  const firstDay = new Date(`${selectedMonth}-01T00:00:00`).getDay();
   const daysInMonth = new Date(
     Number(selectedMonth.slice(0, 4)),
     Number(selectedMonth.slice(5, 7)),
@@ -317,58 +332,105 @@ function App() {
   ];
 
   const visibleDays = selectedDate
-    ? selectedDays.filter(
-        (day) => dateKey(day.backup_date) === selectedDate
-      )
+    ? selectedDays.filter((day) => dateKey(day.backup_date) === selectedDate)
     : selectedDays;
 
   const selectedHistory = selected
-    ? allRuns
-        .filter((run) => run.scanner_name === selected.code)
-        .slice(0, 10)
+    ? allRuns.filter((run) => run.scanner_name === selected.code).slice(0, 10)
     : [];
 
-  // HALAMAN LOGIN
+  const selectedAlerts = selected
+    ? alerts.filter((alert) => alert.scanner_code === selected.code)
+    : [];
+
+  const displayedAlerts = alerts.filter((alert) => {
+    if (alertFilter === "BELUM SELESAI") return !alert.resolved_at;
+    if (alertFilter === "SELESAI") return !!alert.resolved_at;
+    return true;
+  });
+
+  function locationName(code: string) {
+    return LOCATIONS.find((location) => location.code === code)?.name || code;
+  }
+
+  function renderAlertsTable(rows: AlertLog[]) {
+    return (
+      <div className="table-scroll">
+        <table className="clean-table">
+          <thead>
+            <tr>
+              <th>Lokasi UK</th>
+              <th>Kode UK</th>
+              <th>Tanggal Backup</th>
+              <th>Terdeteksi</th>
+              <th>Email</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((alert) => (
+              <tr key={alert.id}>
+                <td className="location-name">
+                  {locationName(alert.scanner_code)}
+                </td>
+                <td>{alert.scanner_code}</td>
+                <td>{formatDay(alert.backup_date)}</td>
+                <td>{formatDate(alert.detected_at)}</td>
+                <td>
+                  {alert.email_sent_at ? (
+                    <span className="email-status sent">
+                      <Mail size={13} /> Terkirim
+                    </span>
+                  ) : (
+                    <span className="email-status waiting">
+                      <Clock3 size={13} /> Menunggu
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {alert.resolved_at ? (
+                    <span className="alert-status resolved">
+                      <CheckCircle2 size={13} /> Selesai
+                    </span>
+                  ) : (
+                    <span className="alert-status unresolved">
+                      <CircleAlert size={13} /> Belum selesai
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="empty-cell">
+                  Tidak ada data peringatan pada kategori ini.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   if (!session) {
     return (
       <main className="center">
         <form className="login" onSubmit={handleLogin}>
           <div className="brand">
-            <div className="cloudmark">
-              <Camera size={22} />
-            </div>
-
+            <div className="cloudmark"><Camera size={22} /></div>
             <div>
               <div>CCTV Backup Monitor</div>
-              <small
-                style={{
-                  color: colors.muted,
-                  fontWeight: 400,
-                }}
-              >
+              <small style={{ color: colors.muted, fontWeight: 400 }}>
                 RO 12 SURABAYA
               </small>
             </div>
           </div>
 
-          <h2 style={{ marginTop: 30 }}>
-            Masuk Dashboard
-          </h2>
+          <h2 style={{ marginTop: 30 }}>Masuk Dashboard</h2>
+          <p>Silakan login sebagai administrator untuk melihat monitoring backup CCTV.</p>
 
-          <p
-            style={{
-              color: colors.muted,
-              fontSize: 13,
-            }}
-          >
-            Silakan login sebagai administrator untuk
-            melihat monitoring backup CCTV.
-          </p>
-
-          <label className="field-label">
-            Username
-          </label>
-
+          <label className="field-label">Username</label>
           <input
             className="login-input"
             type="text"
@@ -379,10 +441,7 @@ function App() {
             required
           />
 
-          <label className="field-label">
-            Password
-          </label>
-
+          <label className="field-label">Password</label>
           <input
             className="login-input"
             type="password"
@@ -393,75 +452,35 @@ function App() {
             required
           />
 
-          {error && (
-            <div className="error">
-              {error}
-            </div>
-          )}
+          {error && <div className="error">{error}</div>}
 
-          <button
-            className="primary-button"
-            type="submit"
-          >
+          <button className="primary-button" type="submit">
             Masuk sebagai Admin
           </button>
 
-          <div
-            style={{
-              textAlign: "center",
-              marginTop: 18,
-              color: colors.muted,
-              fontSize: 11,
-            }}
-          >
-            CCTV Backup Monitor V4 Cloud
-          </div>
+          <div className="login-footer">CCTV Backup Monitor V4 Cloud</div>
         </form>
       </main>
     );
   }
 
-  // DASHBOARD
   return (
     <main className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <div className="cloudmark">
-            <Camera size={21} />
-          </div>
-
+          <div className="cloudmark"><Camera size={21} /></div>
           <div>
-            <div className="brand-title">
-              CCTV Backup Monitor
-            </div>
-
-            <div className="brand-subtitle">
-              RO 12 SURABAYA · MULTI UK
-            </div>
+            <div className="brand-title">CCTV Backup Monitor</div>
+            <div className="brand-subtitle">RO 12 SURABAYA · MULTI UK</div>
           </div>
         </div>
 
         <div className="top-actions">
-          <span className="connection">
-            <span /> CONNECTED
-          </span>
-
-          <button
-            className="icon-button"
-            onClick={loadData}
-            title="Refresh"
-          >
-            <RefreshCw
-              size={17}
-              className={loading ? "spin" : ""}
-            />
+          <span className="connection"><span /> CONNECTED</span>
+          <button className="icon-button" onClick={loadData} title="Refresh">
+            <RefreshCw size={17} className={loading ? "spin" : ""} />
           </button>
-
-          <button
-            className="icon-button"
-            onClick={handleLogout}
-            title="Keluar"
-          >
+          <button className="icon-button" onClick={handleLogout} title="Keluar">
             <LogOut size={17} />
           </button>
         </div>
@@ -477,25 +496,16 @@ function App() {
                 setSelectedDate("");
               }}
             >
-              <ArrowLeft size={16} />
-              Kembali ke Monitoring
+              <ArrowLeft size={16} /> Kembali ke Monitoring
             </button>
 
             <div className="page-heading">
               <div>
-                <div className="eyebrow">
-                  DETAIL LOKASI UK
-                </div>
-
+                <div className="eyebrow">DETAIL LOKASI UK</div>
                 <h1>{selected.name}</h1>
-
                 <p>Kode UK: {selected.code}</p>
               </div>
-
-              <span
-                className="status-pill"
-                style={statusStyle(selected.status)}
-              >
+              <span className="status-pill" style={statusStyle(selected.status)}>
                 {selected.status}
               </span>
             </div>
@@ -503,37 +513,24 @@ function App() {
             <div className="detail-stats">
               <div className="detail-stat">
                 <Folder size={18} />
-
                 <div>
                   <strong>{selected.days.length}</strong>
                   <small>Folder tanggal</small>
                 </div>
               </div>
-
               <div className="detail-stat">
                 <File size={18} />
-
                 <div>
                   <strong>
-                    {selected.days.reduce(
-                      (sum, day) =>
-                        sum + (day.total_files || 0),
-                      0
-                    ).toLocaleString("id-ID")}
+                    {selected.days.reduce((sum, day) => sum + (day.total_files || 0), 0).toLocaleString("id-ID")}
                   </strong>
-
                   <small>Total file</small>
                 </div>
               </div>
-
               <div className="detail-stat">
                 <Clock3 size={18} />
-
                 <div>
-                  <strong className="small-value">
-                    {formatDate(selected.run?.scanned_at)}
-                  </strong>
-
+                  <strong className="small-value">{formatDate(selected.run?.scanned_at)}</strong>
                   <small>Scan terakhir</small>
                 </div>
               </div>
@@ -542,17 +539,9 @@ function App() {
             <section className="content-panel">
               <div className="section-title">
                 <div>
-                  <h2>
-                    <CalendarDays size={18} />
-                    Kalender Backup
-                  </h2>
-
-                  <p>
-                    Tanggal berwarna hijau menandakan folder
-                    backup tersedia.
-                  </p>
+                  <h2><CalendarDays size={18} /> Kalender Backup</h2>
+                  <p>Tanggal hijau menandakan folder backup tersedia.</p>
                 </div>
-
                 <input
                   className="month-input"
                   type="month"
@@ -565,31 +554,12 @@ function App() {
               </div>
 
               <div className="calendar">
-                {[
-                  "Min",
-                  "Sen",
-                  "Sel",
-                  "Rab",
-                  "Kam",
-                  "Jum",
-                  "Sab",
-                ].map((day) => (
-                  <div
-                    className="calendar-weekday"
-                    key={day}
-                  >
-                    {day}
-                  </div>
+                {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((day) => (
+                  <div className="calendar-weekday" key={day}>{day}</div>
                 ))}
-
                 {calendarCells.map((day, index) => {
-                  if (!day) {
-                    return <div key={`blank-${index}`} />;
-                  }
-
-                  const key =
-                    `${selectedMonth}-${String(day).padStart(2, "0")}`;
-
+                  if (!day) return <div key={`blank-${index}`} />;
+                  const key = `${selectedMonth}-${String(day).padStart(2, "0")}`;
                   const hasBackup = backupDateSet.has(key);
 
                   return (
@@ -600,11 +570,7 @@ function App() {
                         hasBackup ? "has-backup" : "",
                         selectedDate === key ? "chosen" : "",
                       ].join(" ")}
-                      onClick={() =>
-                        setSelectedDate(
-                          selectedDate === key ? "" : key
-                        )
-                      }
+                      onClick={() => setSelectedDate(selectedDate === key ? "" : key)}
                     >
                       {day}
                     </button>
@@ -613,14 +579,8 @@ function App() {
               </div>
 
               <div className="calendar-legend">
-                <span>
-                  <i /> Backup tersedia
-                </span>
-
-                <span>
-                  <i className="legend-empty" />
-                  Tidak ada backup
-                </span>
+                <span><i /> Backup tersedia</span>
+                <span><i className="legend-empty" /> Tidak ada backup</span>
               </div>
             </section>
 
@@ -628,19 +588,14 @@ function App() {
               <div className="section-title">
                 <div>
                   <h2>Data Backup</h2>
-
                   <p>
                     {selectedDate
                       ? `Data tanggal ${selectedDate}`
                       : "Daftar folder tanggal yang berhasil dipindai"}
                   </p>
                 </div>
-
                 {selectedDate && (
-                  <button
-                    className="text-button"
-                    onClick={() => setSelectedDate("")}
-                  >
+                  <button className="text-button" onClick={() => setSelectedDate("")}>
                     Semua tanggal
                   </button>
                 )}
@@ -657,37 +612,16 @@ function App() {
                       <th>File Terakhir</th>
                     </tr>
                   </thead>
-
                   <tbody>
                     {visibleDays.map((day, index) => (
-                      <tr
-                        key={
-                          day.id ||
-                          `${day.backup_date}-${index}`
-                        }
-                      >
+                      <tr key={day.id || `${day.backup_date}-${index}`}>
                         <td>{dateKey(day.backup_date)}</td>
-
-                        <td>
-                          {day.folder_name ||
-                            dateKey(day.backup_date)}
-                        </td>
-
+                        <td>{day.folder_name || dateKey(day.backup_date)}</td>
                         <td>{day.direct_entries ?? 0}</td>
-
-                        <td>
-                          {(day.total_files || 0)
-                            .toLocaleString("id-ID")}
-                        </td>
-
-                        <td>
-                          {formatDate(
-                            day.latest_file_modified_at
-                          )}
-                        </td>
+                        <td>{(day.total_files || 0).toLocaleString("id-ID")}</td>
+                        <td>{formatDate(day.latest_file_modified_at)}</td>
                       </tr>
                     ))}
-
                     {visibleDays.length === 0 && (
                       <tr>
                         <td colSpan={5} className="empty-cell">
@@ -703,37 +637,33 @@ function App() {
             <section className="content-panel">
               <div className="section-title">
                 <div>
-                  <h2>Riwayat Scan</h2>
-                  <p>
-                    10 aktivitas scan terakhir dari lokasi ini.
-                  </p>
+                  <h2><Bell size={17} /> Peringatan Backup Lokasi Ini</h2>
+                  <p>Riwayat peringatan backup untuk {selected.name}.</p>
                 </div>
               </div>
+              {renderAlertsTable(selectedAlerts)}
+            </section>
 
+            <section className="content-panel">
+              <div className="section-title">
+                <div>
+                  <h2>Riwayat Scan</h2>
+                  <p>10 aktivitas scan terakhir dari lokasi ini.</p>
+                </div>
+              </div>
               <div className="history-list">
                 {selectedHistory.map((run) => (
                   <div className="history-row" key={run.id}>
-                    <div className="history-icon">
-                      <RefreshCw size={15} />
-                    </div>
-
+                    <div className="history-icon"><RefreshCw size={15} /></div>
                     <div>
                       <strong>Scan berhasil dikirim</strong>
-                      <small>
-                        {formatDate(run.scanned_at)}
-                      </small>
+                      <small>{formatDate(run.scanned_at)}</small>
                     </div>
-
-                    <span className="history-code">
-                      {selected.code}
-                    </span>
+                    <span className="history-code">{selected.code}</span>
                   </div>
                 ))}
-
                 {selectedHistory.length === 0 && (
-                  <div className="empty-cell">
-                    Belum ada riwayat scan.
-                  </div>
+                  <div className="empty-cell">Belum ada riwayat scan.</div>
                 )}
               </div>
             </section>
@@ -742,83 +672,125 @@ function App() {
           <>
             <div className="page-heading main-heading">
               <div>
-                <div className="eyebrow">
-                  MONITORING CENTER · RO 12 SURABAYA
-                </div>
-
+                <div className="eyebrow">MONITORING CENTER · RO 12 SURABAYA</div>
                 <h1>Monitoring Backup CCTV</h1>
-
-                <p>
-                  Pemantauan 13 PC CCTV dari seluruh lokasi UK.
-                </p>
+                <p>Pemantauan 13 PC CCTV dari seluruh lokasi UK.</p>
               </div>
-
-              <div className="updated-label">
-                <ShieldCheck size={17} />
-                Data Cloud
-              </div>
+              <div className="updated-label"><ShieldCheck size={17} /> Data Cloud</div>
             </div>
 
             <div className="summary-grid">
               <div className="summary-card">
                 <span className="summary-label">Online</span>
-                <strong className="green-number">
-                  {totals.online}
-                </strong>
+                <strong className="green-number">{totals.online}</strong>
                 <small>Dari 13 PC CCTV</small>
               </div>
-
               <div className="summary-card">
                 <span className="summary-label">Terlambat</span>
-                <strong>{totals.late}</strong>
+                <strong className="amber-number">{totals.late}</strong>
                 <small>Scan lebih dari 60 menit</small>
               </div>
-
               <div className="summary-card">
                 <span className="summary-label">Offline</span>
-                <strong className="red-number">
-                  {totals.offline}
-                </strong>
+                <strong className="red-number">{totals.offline}</strong>
                 <small>Scan lebih dari 90 menit</small>
               </div>
-
               <div className="summary-card">
-                <span className="summary-label">
-                  Belum scan
-                </span>
+                <span className="summary-label">Belum scan</span>
                 <strong>{totals.notScanned}</strong>
                 <small>Belum mengirim data</small>
+              </div>
+              <div className="summary-card alert-summary">
+                <span className="summary-label">Backup terlewat</span>
+                <strong className="red-number">{activeAlerts.length}</strong>
+                <small>Peringatan belum selesai</small>
               </div>
             </div>
 
             <section className="content-panel">
               <div className="section-title">
                 <div>
-                  <h2>Monitoring 13 UK</h2>
-                  <p>
-                    Status koneksi dan backup setiap PC CCTV.
-                  </p>
+                  <h2><AlertTriangle size={18} /> Peringatan Backup Terlewat</h2>
+                  <p>Data peringatan dari sistem notifikasi otomatis.</p>
                 </div>
+                <span className="count-badge">{activeAlerts.length} aktif</span>
+              </div>
 
+              <div className="alert-summary-row">
+                <div className="alert-mini">
+                  <div className="alert-mini-icon red"><CircleAlert size={17} /></div>
+                  <div><strong>{activeAlerts.length}</strong><small>Belum selesai</small></div>
+                </div>
+                <div className="alert-mini">
+                  <div className="alert-mini-icon green"><CheckCircle2 size={17} /></div>
+                  <div><strong>{resolvedAlerts.length}</strong><small>Selesai</small></div>
+                </div>
+                <div className="alert-mini">
+                  <div className="alert-mini-icon blue"><Mail size={17} /></div>
+                  <div><strong>{sentAlerts.length}</strong><small>Email terkirim</small></div>
+                </div>
+              </div>
+
+              <div className="alert-tabs">
+                {(["BELUM SELESAI", "SELESAI", "SEMUA"] as AlertFilter[]).map((filter) => (
+                  <button
+                    key={filter}
+                    className={alertFilter === filter ? "alert-tab active" : "alert-tab"}
+                    onClick={() => setAlertFilter(filter)}
+                  >
+                    {filter === "BELUM SELESAI" ? "Belum selesai" : filter === "SELESAI" ? "Selesai" : "Semua"}
+                    {filter === "BELUM SELESAI" && <span>{activeAlerts.length}</span>}
+                  </button>
+                ))}
+              </div>
+
+              {renderAlertsTable(displayedAlerts)}
+              <div className="table-footer">
+                Menampilkan {displayedAlerts.length} peringatan. Data diperbarui saat tombol Refresh ditekan.
+              </div>
+            </section>
+
+            <section className="content-panel">
+              <div className="section-title">
+                <div>
+                  <h2><WifiOff size={18} /> Status Scanner</h2>
+                  <p>Scanner offline dan belum pernah mengirim data dipisahkan dari alert backup.</p>
+                </div>
+              </div>
+
+              <div className="scanner-status-grid">
+                <div className="scanner-status-card">
+                  <div className="scanner-status-icon red"><WifiOff size={19} /></div>
+                  <div><strong>{totals.offline}</strong><small>Scanner offline</small></div>
+                </div>
+                <div className="scanner-status-card">
+                  <div className="scanner-status-icon gray"><Camera size={19} /></div>
+                  <div><strong>{totals.notScanned}</strong><small>Belum pernah scan</small></div>
+                </div>
+                <div className="scanner-status-card">
+                  <div className="scanner-status-icon amber"><Clock3 size={19} /></div>
+                  <div><strong>{totals.late}</strong><small>Scan terlambat</small></div>
+                </div>
+              </div>
+            </section>
+
+            <section className="content-panel">
+              <div className="section-title">
+                <div>
+                  <h2>Monitoring 13 UK</h2>
+                  <p>Status koneksi dan backup setiap PC CCTV.</p>
+                </div>
                 <div className="table-tools">
                   <div className="search-box">
                     <Search size={16} />
-
                     <input
                       value={search}
-                      onChange={(e) =>
-                        setSearch(e.target.value)
-                      }
+                      onChange={(e) => setSearch(e.target.value)}
                       placeholder="Cari nama atau kode UK..."
                     />
                   </div>
-
-                  <button
-                    className="refresh-button"
-                    onClick={loadData}
-                  >
-                    <RefreshCw size={15} />
-                    Refresh
+                  <button className="refresh-button" onClick={loadData}>
+                    <RefreshCw size={15} /> Refresh
                   </button>
                 </div>
               </div>
@@ -836,77 +808,53 @@ function App() {
                       <th></th>
                     </tr>
                   </thead>
-
                   <tbody>
                     {filteredDevices.map((device) => (
                       <tr
                         key={device.code}
                         className="clickable-row"
-                        onClick={() =>
-                          setSelectedCode(device.code)
-                        }
+                        onClick={() => setSelectedCode(device.code)}
                       >
-                        <td className="location-name">
-                          {device.name}
-                        </td>
-
+                        <td className="location-name">{device.name}</td>
                         <td>{device.code}</td>
-
                         <td>
-                          <span
-                            className="status-pill"
-                            style={statusStyle(device.status)}
-                          >
+                          <span className="status-pill" style={statusStyle(device.status)}>
                             {device.status}
                           </span>
                         </td>
-
                         <td>{device.days.length}</td>
-
                         <td>
-                          {device.days.reduce(
-                            (sum, day) =>
-                              sum + (day.total_files || 0),
-                            0
-                          ).toLocaleString("id-ID")}
+                          {device.days.reduce((sum, day) => sum + (day.total_files || 0), 0).toLocaleString("id-ID")}
                         </td>
-
-                        <td>
-                          {formatDate(device.run?.scanned_at)}
-                        </td>
-
-                        <td>
-                          <ChevronLeft
-                            size={16}
-                            className="row-arrow"
-                          />
-                        </td>
+                        <td>{formatDate(device.run?.scanned_at)}</td>
+                        <td><ChevronLeft size={16} className="row-arrow" /></td>
                       </tr>
                     ))}
-
                     {filteredDevices.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="empty-cell">
-                          Lokasi UK tidak ditemukan.
-                        </td>
-                      </tr>
+                      <tr><td colSpan={7} className="empty-cell">Lokasi UK tidak ditemukan.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
-
               <div className="table-footer">
-                Menampilkan {filteredDevices.length} dari{" "}
-                {devices.length} lokasi UK
+                Menampilkan {filteredDevices.length} dari {devices.length} lokasi UK
+                {loading && <span> · Memuat data...</span>}
+              </div>
+            </section>
 
-                {loading && (
-                  <span> · Memuat data...</span>
-                )}
+            <section className="content-panel notification-info">
+              <div className="notification-info-icon"><Mail size={20} /></div>
+              <div>
+                <strong>Notifikasi email otomatis</strong>
+                <p>
+                  Pemeriksaan dijadwalkan setiap hari pukul 08.00 WIB.
+                  Email dikirim untuk peringatan baru dan tidak dikirim ulang
+                  selama peringatan yang sama belum selesai.
+                </p>
               </div>
             </section>
 
             {error && <div className="error">{error}</div>}
-
             <footer className="page-footer">
               CCTV Backup Monitor V4 Cloud · RO 12 Surabaya
             </footer>
