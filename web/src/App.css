@@ -1,124 +1,268 @@
+
 /* =====================================
    KAPASITAS PENYIMPANAN DETAIL UK
 ===================================== */
 
-.storage-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.storage-drive-card {
-  background: #fff;
-  border: 1px solid #e7ebf0;
-  border-radius: 12px;
-  padding: 16px;
+.storage-total {
+  width: 100%;
   min-width: 0;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  padding: 8px 2px;
 }
 
-.storage-drive-card:hover {
-  border-color: #cbd8e8;
-  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
-}
-
-.storage-drive-header {
+.storage-total-heading {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 16px;
 }
 
-.storage-drive-name {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.storage-total-heading strong {
+  font-size: 25px;
   font-weight: 700;
-  color: #1e293b;
-  font-size: 14px;
+  color: #172033;
+  line-height: 1.3;
 }
 
-.storage-drive-name svg {
+.storage-total-heading span {
+  font-size: 12px;
+  font-weight: 600;
   color: #64748b;
 }
 
-.storage-drive-header small {
-  display: block;
-  color: #718096;
-  font-size: 11px;
-  margin-top: 5px;
-}
-
-.storage-progress-track {
+.storage-total-track {
   width: 100%;
-  height: 9px;
-  background: #e9edf2;
+  height: 12px;
+  background: #edf0f4;
   border-radius: 20px;
   overflow: hidden;
 }
 
-.storage-progress-fill {
+.storage-total-fill {
   height: 100%;
   border-radius: 20px;
   transition: width 0.3s ease;
 }
 
-.storage-progress-value {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-top: 9px;
-  font-size: 11px;
-}
-
-.storage-progress-value strong {
-  color: #334155;
-}
-
-.storage-progress-value span {
-  color: #718096;
-  text-align: right;
-}
-
-.storage-drive-info {
+.storage-total-info {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 17px;
-  padding-top: 13px;
-  border-top: 1px solid #edf0f3;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 18px;
 }
 
-.storage-drive-info small {
+.storage-total-info > div {
+  min-width: 0;
+}
+
+.storage-total-info span {
   display: block;
-  color: #718096;
-  font-size: 10px;
+  color: #8792a3;
+  font-size: 11px;
   margin-bottom: 5px;
 }
 
-.storage-drive-info strong {
+.storage-total-info strong {
   display: block;
-  font-size: 13px;
-  color: #172033;
+  color: #263449;
+  font-size: 14px;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .storage-updated {
   color: #8993a2;
-  font-size: 10px;
-  margin-top: 14px;
+  font-size: 11px;
+  margin-top: 16px;
 }
 
-/* RESPONSIVE STORAGE */
+/* =====================================
+   RINGKASAN PENYIMPANAN DASHBOARD
+===================================== */
+
+.storage-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.storage-overview-card {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #e8edf3;
+  border-radius: 12px;
+  background: #fff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.storage-overview-card:hover {
+  border-color: #cbd8e8;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+
+.storage-overview-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.storage-overview-card > strong {
+  display: block;
+  font-size: 32px;
+  line-height: 1.2;
+  margin: 13px 0 5px;
+  color: #172033;
+}
+
+.storage-overview-card small {
+  color: #8792a3;
+  font-size: 11px;
+}
+
+.storage-overview-card.safe .storage-overview-top {
+  color: #15803d;
+}
+
+.storage-overview-card.warning .storage-overview-top {
+  color: #b45309;
+}
+
+.storage-overview-card.critical .storage-overview-top {
+  color: #dc2626;
+}
+
+.storage-overview-card.unknown .storage-overview-top {
+  color: #64748b;
+}
+
+/* =====================================
+   DAFTAR UK PERLU PERHATIAN
+===================================== */
+
+.storage-warning-list {
+  border-top: 1px solid #edf0f4;
+  padding-top: 15px;
+}
+
+.storage-warning-list > strong {
+  display: block;
+  font-size: 13px;
+  color: #263449;
+  margin-bottom: 8px;
+}
+
+.storage-warning-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.storage-warning-row > div:first-child {
+  min-width: 0;
+}
+
+.storage-warning-row > div:first-child strong {
+  display: block;
+  color: #263449;
+  font-size: 13px;
+}
+
+.storage-warning-row > div:first-child small {
+  display: block;
+  color: #8792a3;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.storage-warning-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.storage-warning-value > strong {
+  font-size: 14px;
+  color: #263449;
+}
+
+.storage-warning-value > span {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+/* =====================================
+   RESPONSIVE TABLET
+===================================== */
+
+@media (max-width: 900px) {
+  .storage-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =====================================
+   RESPONSIVE MOBILE
+===================================== */
 
 @media (max-width: 650px) {
-  .storage-detail-grid {
-    grid-template-columns: 1fr;
+  .storage-total-heading strong {
+    font-size: 22px;
   }
 
-  .storage-drive-card {
-    padding: 14px;
+  .storage-total-info {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .storage-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .storage-overview-card {
+    padding: 12px;
+  }
+
+  .storage-overview-card > strong {
+    font-size: 26px;
+  }
+
+  .storage-warning-row {
+    align-items: flex-start;
+  }
+
+  .storage-warning-value {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .storage-total-info {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .storage-overview-card {
+    padding: 10px;
+  }
+
+  .storage-overview-card > strong {
+    font-size: 23px;
+  }
+
+  .storage-warning-value > strong {
+    font-size: 12px;
   }
 }
