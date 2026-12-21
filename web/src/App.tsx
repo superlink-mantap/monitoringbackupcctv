@@ -454,7 +454,7 @@ function App() {
             <div>
               <div>CCTV Backup Monitor</div>
               <small style={{ color: colors.muted, fontWeight: 400 }}>
-                RO 12 SURABAYA
+                BO KAPAS KRAMPUNG
               </small>
             </div>
           </div>
@@ -503,7 +503,7 @@ function App() {
           <div className="cloudmark"><Camera size={21} /></div>
           <div>
             <div className="brand-title">CCTV Backup Monitor</div>
-            <div className="brand-subtitle">RO 12 SURABAYA · MULTI UK</div>
+            <div className="brand-subtitle">BO KAPAS KRAMPUNG · MULTI UK</div>
           </div>
         </div>
 
@@ -713,7 +713,7 @@ function App() {
           <>
             <div className="page-heading main-heading">
               <div>
-                <div className="eyebrow">MONITORING CENTER · RO 12 SURABAYA</div>
+                <div className="eyebrow">MONITORING CENTER · BO KAPAS KRAMPUNG</div>
                 <h1>Monitoring Backup CCTV</h1>
                 <p>Pemantauan 13 PC CCTV dari seluruh lokasi UK.</p>
               </div>
@@ -921,7 +921,7 @@ function App() {
             {error && <div className="error">{error}</div>}
 
             <footer className="page-footer">
-              CCTV Backup Monitor V4 Cloud · RO 12 Surabaya
+              CCTV Backup Monitor V4 Cloud · BO KAPAS KRAMPUNG
             </footer>
           </>
         )}
