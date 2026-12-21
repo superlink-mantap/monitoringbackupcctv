@@ -286,6 +286,7 @@ function App() {
       if (driveError) throw driveError;
 
       const runList = (runs || []) as Run[];
+
       setAllRuns(runList);
       setAlerts((alertRows || []) as AlertLog[]);
       setDriveStorage((driveRows || []) as DriveStorage[]);
@@ -319,6 +320,7 @@ function App() {
 
       const result: Device[] = LOCATIONS.map((location) => {
         const run = latestByCode.get(location.code) || null;
+
         const days = run
           ? backupRows.filter((day) => day.scan_run_id === run.id)
           : [];
@@ -386,47 +388,22 @@ function App() {
     notScanned: devices.filter((d) => d.status === "BELUM SCAN").length,
   }), [devices]);
 
-  const storageSummary = useMemo(() => {
-    const total = driveStorage.reduce(
-      (sum, drive) => sum + Number(drive.total_gb || 0),
-      0
-    );
-
-    const used = driveStorage.reduce(
-      (sum, drive) => sum + Number(drive.used_gb || 0),
-      0
-    );
-
-    const free = driveStorage.reduce(
-      (sum, drive) => sum + Number(drive.free_gb || 0),
-      0
-    );
-
-    return {
-      total,
-      used,
-      free,
-      critical: driveStorage.filter(
-        (drive) => Number(drive.used_percent) >= 95
-      ).length,
-      warning: driveStorage.filter(
-        (drive) =>
-          Number(drive.used_percent) >= 90 &&
-          Number(drive.used_percent) < 95
-      ).length,
-    };
-  }, [driveStorage]);
-
   const activeAlerts = alerts.filter((a) => !a.resolved_at);
   const resolvedAlerts = alerts.filter((a) => !!a.resolved_at);
   const sentAlerts = alerts.filter((a) => !!a.email_sent_at);
 
   const filteredDevices = devices.filter((device) =>
-    `${device.name} ${device.code}`.toLowerCase().includes(search.toLowerCase())
+    `${device.name} ${device.code}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
   );
 
   const selected = devices.find((device) => device.code === selectedCode);
   const selectedDays = selected?.days || [];
+
+  const selectedDrives = driveStorage.filter(
+    (drive) => drive.scanner_name === selectedCode
+  );
 
   const monthDays = selectedDays.filter(
     (day) => dateKey(day.backup_date).slice(0, 7) === selectedMonth
@@ -547,7 +524,9 @@ function App() {
           </div>
 
           <h2 style={{ marginTop: 30 }}>Masuk Dashboard</h2>
-          <p>Silakan login sebagai administrator untuk melihat monitoring backup CCTV.</p>
+          <p>
+            Silakan login sebagai administrator untuk melihat monitoring backup CCTV.
+          </p>
 
           <label className="field-label">Username</label>
           <input
@@ -624,7 +603,10 @@ function App() {
                 <h1>{selected.name}</h1>
                 <p>Kode UK: {selected.code}</p>
               </div>
-              <span className="status-pill" style={statusStyle(selected.status)}>
+              <span
+                className="status-pill"
+                style={statusStyle(selected.status)}
+              >
                 {selected.status}
               </span>
             </div>
@@ -660,6 +642,7 @@ function App() {
               </div>
             </div>
 
+            {/* KALENDER BACKUP */}
             <section className="content-panel">
               <div className="section-title">
                 <div>
@@ -679,10 +662,14 @@ function App() {
 
               <div className="calendar">
                 {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((day) => (
-                  <div className="calendar-weekday" key={day}>{day}</div>
+                  <div className="calendar-weekday" key={day}>
+                    {day}
+                  </div>
                 ))}
+
                 {calendarCells.map((day, index) => {
                   if (!day) return <div key={`blank-${index}`} />;
+
                   const key = `${selectedMonth}-${String(day).padStart(2, "0")}`;
                   const hasBackup = backupDateSet.has(key);
 
@@ -710,6 +697,115 @@ function App() {
               </div>
             </section>
 
+            {/* KAPASITAS PENYIMPANAN - TEPAT DI BAWAH KALENDER */}
+            <section className="content-panel">
+              <div className="section-title">
+                <div>
+                  <h2><HardDrive size={18} /> Kapasitas Penyimpanan</h2>
+                  <p>
+                    Kondisi seluruh drive pada {selected.name}.
+                  </p>
+                </div>
+                <span className="count-badge">
+                  {selectedDrives.length} drive
+                </span>
+              </div>
+
+              {selectedDrives.length > 0 ? (
+                <div className="storage-detail-grid">
+                  {selectedDrives.map((drive) => {
+                    const percent = Math.min(
+                      100,
+                      Math.max(0, Number(drive.used_percent || 0))
+                    );
+
+                    const status = storageStatus(percent);
+
+                    return (
+                      <div
+                        className="storage-drive-card"
+                        key={`${drive.scanner_name}-${drive.drive}`}
+                      >
+                        <div className="storage-drive-header">
+                          <div>
+                            <strong className="storage-drive-name">
+                              <HardDrive size={16} />
+                              Drive {drive.drive}
+                            </strong>
+                            <small>
+                              Total {formatGB(Number(drive.total_gb))}
+                            </small>
+                          </div>
+
+                          <span
+                            className="status-pill"
+                            style={{
+                              color: status.color,
+                              background: status.background,
+                            }}
+                          >
+                            {status.label}
+                          </span>
+                        </div>
+
+                        <div className="storage-progress-track">
+                          <div
+                            className="storage-progress-fill"
+                            style={{
+                              width: `${percent}%`,
+                              background:
+                                percent >= 95
+                                  ? "#dc2626"
+                                  : percent >= 90
+                                  ? "#f59e0b"
+                                  : "#16a34a",
+                            }}
+                          />
+                        </div>
+
+                        <div className="storage-progress-value">
+                          <strong>{percent.toFixed(2)}% terpakai</strong>
+                          <span>
+                            {formatGB(Number(drive.free_gb))} tersisa
+                          </span>
+                        </div>
+
+                        <div className="storage-drive-info">
+                          <div>
+                            <small>Terpakai</small>
+                            <strong>
+                              {formatGB(Number(drive.used_gb))}
+                            </strong>
+                          </div>
+                          <div>
+                            <small>Kapasitas total</small>
+                            <strong>
+                              {formatGB(Number(drive.total_gb))}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div className="storage-updated">
+                          Update terakhir:{" "}
+                          {formatDate(drive.updated_at || drive.scanned_at)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="empty-cell">
+                  Belum ada data kapasitas drive dari lokasi ini.
+                </div>
+              )}
+
+              <div className="table-footer">
+                AMAN: di bawah 90% · HAMPIR PENUH: 90–94,99% ·
+                KRITIS: 95% atau lebih.
+              </div>
+            </section>
+
+            {/* DATA BACKUP */}
             <section className="content-panel">
               <div className="section-title">
                 <div>
@@ -721,7 +817,10 @@ function App() {
                   </p>
                 </div>
                 {selectedDate && (
-                  <button className="text-button" onClick={() => setSelectedDate("")}>
+                  <button
+                    className="text-button"
+                    onClick={() => setSelectedDate("")}
+                  >
                     Semua tanggal
                   </button>
                 )}
@@ -744,10 +843,13 @@ function App() {
                         <td>{dateKey(day.backup_date)}</td>
                         <td>{day.folder_name || dateKey(day.backup_date)}</td>
                         <td>{day.direct_entries ?? 0}</td>
-                        <td>{(day.total_files || 0).toLocaleString("id-ID")}</td>
+                        <td>
+                          {(day.total_files || 0).toLocaleString("id-ID")}
+                        </td>
                         <td>{formatDate(day.latest_file_modified_at)}</td>
                       </tr>
                     ))}
+
                     {visibleDays.length === 0 && (
                       <tr>
                         <td colSpan={5} className="empty-cell">
@@ -760,73 +862,7 @@ function App() {
               </div>
             </section>
 
-            <section className="content-panel">
-              <div className="section-title">
-                <div>
-                  <h2><HardDrive size={18} /> Kapasitas Penyimpanan</h2>
-                  <p>Kondisi drive pada {selected.name}.</p>
-                </div>
-              </div>
-
-              <div className="table-scroll">
-                <table className="clean-table">
-                  <thead>
-                    <tr>
-                      <th>Drive</th>
-                      <th>Total</th>
-                      <th>Terpakai</th>
-                      <th>Sisa</th>
-                      <th>Penggunaan</th>
-                      <th>Status</th>
-                      <th>Update Terakhir</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {driveStorage
-                      .filter((drive) => drive.scanner_name === selected.code)
-                      .map((drive) => {
-                        const percent = Number(drive.used_percent || 0);
-                        const status = storageStatus(percent);
-
-                        return (
-                          <tr key={`${drive.scanner_name}-${drive.drive}`}>
-                            <td><strong>{drive.drive}</strong></td>
-                            <td>{formatGB(Number(drive.total_gb))}</td>
-                            <td>{formatGB(Number(drive.used_gb))}</td>
-                            <td>{formatGB(Number(drive.free_gb))}</td>
-                            <td>
-                              <strong>{percent.toFixed(1)}%</strong>
-                            </td>
-                            <td>
-                              <span
-                                className="status-pill"
-                                style={{
-                                  color: status.color,
-                                  background: status.background,
-                                }}
-                              >
-                                {status.label}
-                              </span>
-                            </td>
-                            <td>{formatDate(drive.updated_at || drive.scanned_at)}</td>
-                          </tr>
-                        );
-                      })}
-
-                    {driveStorage.filter(
-                      (drive) => drive.scanner_name === selected.code
-                    ).length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="empty-cell">
-                          Belum ada data kapasitas drive dari lokasi ini.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
+            {/* PERINGATAN BACKUP LOKASI */}
             <section className="content-panel">
               <div className="section-title">
                 <div>
@@ -839,6 +875,7 @@ function App() {
               {renderAlertsTable(selectedAlerts)}
             </section>
 
+            {/* RIWAYAT SCAN */}
             <section className="content-panel">
               <div className="section-title">
                 <div>
@@ -846,10 +883,13 @@ function App() {
                   <p>10 aktivitas scan terakhir dari lokasi ini.</p>
                 </div>
               </div>
+
               <div className="history-list">
                 {selectedHistory.map((run) => (
                   <div className="history-row" key={run.id}>
-                    <div className="history-icon"><RefreshCw size={15} /></div>
+                    <div className="history-icon">
+                      <RefreshCw size={15} />
+                    </div>
                     <div>
                       <strong>Scan berhasil dikirim</strong>
                       <small>{formatDate(run.scanned_at)}</small>
@@ -857,6 +897,7 @@ function App() {
                     <span className="history-code">{selected.code}</span>
                   </div>
                 ))}
+
                 {selectedHistory.length === 0 && (
                   <div className="empty-cell">Belum ada riwayat scan.</div>
                 )}
@@ -865,36 +906,46 @@ function App() {
           </>
         ) : (
           <>
+            {/* DASHBOARD UTAMA */}
             <div className="page-heading main-heading">
               <div>
-                <div className="eyebrow">MONITORING CENTER · BO KAPAS KRAMPUNG</div>
+                <div className="eyebrow">
+                  MONITORING CENTER · BO KAPAS KRAMPUNG
+                </div>
                 <h1>Monitoring Backup CCTV</h1>
                 <p>Pemantauan 13 PC CCTV dari seluruh lokasi UK.</p>
               </div>
-              <div className="updated-label"><ShieldCheck size={17} /> Data Cloud</div>
+              <div className="updated-label">
+                <ShieldCheck size={17} /> Data Cloud
+              </div>
             </div>
 
+            {/* SUMMARY */}
             <div className="summary-grid">
               <div className="summary-card">
                 <span className="summary-label">Online</span>
                 <strong className="green-number">{totals.online}</strong>
                 <small>Dari 13 PC CCTV</small>
               </div>
+
               <div className="summary-card">
                 <span className="summary-label">Terlambat</span>
                 <strong className="amber-number">{totals.late}</strong>
                 <small>Scan lebih dari 60 menit</small>
               </div>
+
               <div className="summary-card">
                 <span className="summary-label">Offline</span>
                 <strong className="red-number">{totals.offline}</strong>
                 <small>Scan lebih dari 90 menit</small>
               </div>
+
               <div className="summary-card">
                 <span className="summary-label">Belum scan</span>
                 <strong>{totals.notScanned}</strong>
                 <small>Belum mengirim data</small>
               </div>
+
               <div className="summary-card alert-summary">
                 <span className="summary-label">Backup terlewat</span>
                 <strong className="red-number">{activeAlerts.length}</strong>
@@ -909,6 +960,7 @@ function App() {
                   <h2>Monitoring 13 UK</h2>
                   <p>Status koneksi dan backup setiap PC CCTV.</p>
                 </div>
+
                 <div className="table-tools">
                   <div className="search-box">
                     <Search size={16} />
@@ -918,6 +970,7 @@ function App() {
                       placeholder="Cari nama atau kode UK..."
                     />
                   </div>
+
                   <button className="refresh-button" onClick={loadData}>
                     <RefreshCw size={15} /> Refresh
                   </button>
@@ -962,9 +1015,12 @@ function App() {
                           ).toLocaleString("id-ID")}
                         </td>
                         <td>{formatDate(device.run?.scanned_at)}</td>
-                        <td><ChevronLeft size={16} className="row-arrow" /></td>
+                        <td>
+                          <ChevronLeft size={16} className="row-arrow" />
+                        </td>
                       </tr>
                     ))}
+
                     {filteredDevices.length === 0 && (
                       <tr>
                         <td colSpan={7} className="empty-cell">
@@ -982,168 +1038,6 @@ function App() {
               </div>
             </section>
 
-            {/* MONITORING KAPASITAS PENYIMPANAN */}
-            <section className="content-panel">
-              <div className="section-title">
-                <div>
-                  <h2><HardDrive size={18} /> Monitoring Kapasitas Penyimpanan</h2>
-                  <p>
-                    Pemantauan kapasitas seluruh drive pada 13 PC CCTV.
-                  </p>
-                </div>
-                <span className="count-badge">
-                  {driveStorage.length} drive terpantau
-                </span>
-              </div>
-
-              <div className="summary-grid">
-                <div className="summary-card">
-                  <span className="summary-label">Total Kapasitas</span>
-                  <strong>{formatGB(storageSummary.total)}</strong>
-                  <small>Seluruh drive terpantau</small>
-                </div>
-
-                <div className="summary-card">
-                  <span className="summary-label">Terpakai</span>
-                  <strong className="amber-number">
-                    {formatGB(storageSummary.used)}
-                  </strong>
-                  <small>Ruang penyimpanan digunakan</small>
-                </div>
-
-                <div className="summary-card">
-                  <span className="summary-label">Tersedia</span>
-                  <strong className="green-number">
-                    {formatGB(storageSummary.free)}
-                  </strong>
-                  <small>Sisa ruang penyimpanan</small>
-                </div>
-
-                <div className="summary-card">
-                  <span className="summary-label">Drive Kritis</span>
-                  <strong className="red-number">
-                    {storageSummary.critical}
-                  </strong>
-                  <small>Penggunaan minimal 95%</small>
-                </div>
-
-                <div className="summary-card">
-                  <span className="summary-label">Hampir Penuh</span>
-                  <strong className="amber-number">
-                    {storageSummary.warning}
-                  </strong>
-                  <small>Penggunaan 90–94,99%</small>
-                </div>
-              </div>
-
-              <div className="table-scroll">
-                <table className="clean-table">
-                  <thead>
-                    <tr>
-                      <th>Lokasi UK</th>
-                      <th>Kode UK</th>
-                      <th>Drive</th>
-                      <th>Total</th>
-                      <th>Terpakai</th>
-                      <th>Sisa</th>
-                      <th>Penggunaan</th>
-                      <th>Status</th>
-                      <th>Update Terakhir</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {LOCATIONS.flatMap((location) => {
-                      const rows = driveStorage.filter(
-                        (drive) => drive.scanner_name === location.code
-                      );
-
-                      if (rows.length === 0) {
-                        return [
-                          <tr key={`${location.code}-empty`}>
-                            <td className="location-name">{location.name}</td>
-                            <td>{location.code}</td>
-                            <td colSpan={7} className="empty-cell">
-                              Belum ada data kapasitas drive.
-                            </td>
-                          </tr>,
-                        ];
-                      }
-
-                      return rows.map((drive) => {
-                        const percent = Number(drive.used_percent || 0);
-                        const status = storageStatus(percent);
-
-                        return (
-                          <tr key={`${location.code}-${drive.drive}`}>
-                            <td className="location-name">{location.name}</td>
-                            <td>{location.code}</td>
-                            <td><strong>{drive.drive}</strong></td>
-                            <td>{formatGB(Number(drive.total_gb))}</td>
-                            <td>{formatGB(Number(drive.used_gb))}</td>
-                            <td>{formatGB(Number(drive.free_gb))}</td>
-                            <td style={{ minWidth: 130 }}>
-                              <div style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 8,
-                              }}>
-                                <div style={{
-                                  flex: 1,
-                                  height: 8,
-                                  background: "#e5e7eb",
-                                  borderRadius: 10,
-                                  overflow: "hidden",
-                                }}>
-                                  <div style={{
-                                    width: `${Math.min(100, Math.max(0, percent))}%`,
-                                    height: "100%",
-                                    background: percent >= 95
-                                      ? "#dc2626"
-                                      : percent >= 90
-                                      ? "#f59e0b"
-                                      : "#16a34a",
-                                    borderRadius: 10,
-                                  }} />
-                                </div>
-                                <strong>{percent.toFixed(1)}%</strong>
-                              </div>
-                            </td>
-                            <td>
-                              <span
-                                className="status-pill"
-                                style={{
-                                  color: status.color,
-                                  background: status.background,
-                                }}
-                              >
-                                {status.label}
-                              </span>
-                            </td>
-                            <td>{formatDate(drive.updated_at || drive.scanned_at)}</td>
-                          </tr>
-                        );
-                      });
-                    })}
-
-                    {driveStorage.length === 0 && (
-                      <tr>
-                        <td colSpan={9} className="empty-cell">
-                          Belum ada data kapasitas penyimpanan dari scanner.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="table-footer">
-                Status AMAN: penggunaan di bawah 90%.
-                HAMPIR PENUH: 90–94,99%.
-                KRITIS: 95% atau lebih.
-              </div>
-            </section>
-
             {/* PERINGATAN BACKUP */}
             <section className="content-panel">
               <div className="section-title">
@@ -1153,21 +1047,40 @@ function App() {
                     Peringatan otomatis untuk bulan {currentMonth.monthName}.
                   </p>
                 </div>
-                <span className="count-badge">{activeAlerts.length} aktif</span>
+                <span className="count-badge">
+                  {activeAlerts.length} aktif
+                </span>
               </div>
 
               <div className="alert-summary-row">
                 <div className="alert-mini">
-                  <div className="alert-mini-icon red"><CircleAlert size={17} /></div>
-                  <div><strong>{activeAlerts.length}</strong><small>Belum selesai</small></div>
+                  <div className="alert-mini-icon red">
+                    <CircleAlert size={17} />
+                  </div>
+                  <div>
+                    <strong>{activeAlerts.length}</strong>
+                    <small>Belum selesai</small>
+                  </div>
                 </div>
+
                 <div className="alert-mini">
-                  <div className="alert-mini-icon green"><CheckCircle2 size={17} /></div>
-                  <div><strong>{resolvedAlerts.length}</strong><small>Selesai</small></div>
+                  <div className="alert-mini-icon green">
+                    <CheckCircle2 size={17} />
+                  </div>
+                  <div>
+                    <strong>{resolvedAlerts.length}</strong>
+                    <small>Selesai</small>
+                  </div>
                 </div>
+
                 <div className="alert-mini">
-                  <div className="alert-mini-icon blue"><Mail size={17} /></div>
-                  <div><strong>{sentAlerts.length}</strong><small>Email terkirim</small></div>
+                  <div className="alert-mini-icon blue">
+                    <Mail size={17} />
+                  </div>
+                  <div>
+                    <strong>{sentAlerts.length}</strong>
+                    <small>Email terkirim</small>
+                  </div>
                 </div>
               </div>
 
@@ -1175,7 +1088,11 @@ function App() {
                 {(["BELUM SELESAI", "SELESAI", "SEMUA"] as AlertFilter[]).map((filter) => (
                   <button
                     key={filter}
-                    className={alertFilter === filter ? "alert-tab active" : "alert-tab"}
+                    className={
+                      alertFilter === filter
+                        ? "alert-tab active"
+                        : "alert-tab"
+                    }
                     onClick={() => setAlertFilter(filter)}
                   >
                     {filter === "BELUM SELESAI"
@@ -1183,12 +1100,16 @@ function App() {
                       : filter === "SELESAI"
                       ? "Selesai"
                       : "Semua"}
-                    {filter === "BELUM SELESAI" && <span>{activeAlerts.length}</span>}
+
+                    {filter === "BELUM SELESAI" && (
+                      <span>{activeAlerts.length}</span>
+                    )}
                   </button>
                 ))}
               </div>
 
               {renderAlertsTable(displayedAlerts)}
+
               <div className="table-footer">
                 Menampilkan {displayedAlerts.length} peringatan bulan {currentMonth.monthName}.
                 Data diperbarui saat tombol Refresh ditekan.
@@ -1208,22 +1129,42 @@ function App() {
 
               <div className="scanner-status-grid">
                 <div className="scanner-status-card">
-                  <div className="scanner-status-icon red"><WifiOff size={19} /></div>
-                  <div><strong>{totals.offline}</strong><small>Scanner offline</small></div>
+                  <div className="scanner-status-icon red">
+                    <WifiOff size={19} />
+                  </div>
+                  <div>
+                    <strong>{totals.offline}</strong>
+                    <small>Scanner offline</small>
+                  </div>
                 </div>
+
                 <div className="scanner-status-card">
-                  <div className="scanner-status-icon gray"><Camera size={19} /></div>
-                  <div><strong>{totals.notScanned}</strong><small>Belum pernah scan</small></div>
+                  <div className="scanner-status-icon gray">
+                    <Camera size={19} />
+                  </div>
+                  <div>
+                    <strong>{totals.notScanned}</strong>
+                    <small>Belum pernah scan</small>
+                  </div>
                 </div>
+
                 <div className="scanner-status-card">
-                  <div className="scanner-status-icon amber"><Clock3 size={19} /></div>
-                  <div><strong>{totals.late}</strong><small>Scan terlambat</small></div>
+                  <div className="scanner-status-icon amber">
+                    <Clock3 size={19} />
+                  </div>
+                  <div>
+                    <strong>{totals.late}</strong>
+                    <small>Scan terlambat</small>
+                  </div>
                 </div>
               </div>
             </section>
 
+            {/* NOTIFIKASI */}
             <section className="content-panel notification-info">
-              <div className="notification-info-icon"><Mail size={20} /></div>
+              <div className="notification-info-icon">
+                <Mail size={20} />
+              </div>
               <div>
                 <strong>Notifikasi email otomatis</strong>
                 <p>
