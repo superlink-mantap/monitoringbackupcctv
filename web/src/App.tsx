@@ -82,8 +82,13 @@ type DriveStorage = {
 
 type AlertFilter = "SEMUA" | "BELUM SELESAI" | "SELESAI";
 
-const colors = {
-  muted: "#718096",
+type StorageSummary = {
+  code: string;
+  name: string;
+  total: number;
+  used: number;
+  free: number;
+  percent: number;
 };
 
 function getJakartaMonthRange() {
@@ -173,7 +178,7 @@ function formatGB(value: number) {
 }
 
 function storageStatus(usedPercent: number) {
-  if (usedPercent >= 95) {
+  if (usedPercent >= 90) {
     return {
       label: "KRITIS",
       color: "#dc2626",
@@ -181,9 +186,9 @@ function storageStatus(usedPercent: number) {
     };
   }
 
-  if (usedPercent >= 90) {
+  if (usedPercent >= 80) {
     return {
-      label: "HAMPIR PENUH",
+      label: "HAMPIR HABIS",
       color: "#b45309",
       background: "#fff7e6",
     };
@@ -388,6 +393,55 @@ function App() {
     notScanned: devices.filter((d) => d.status === "BELUM SCAN").length,
   }), [devices]);
 
+  // Gabungkan kapasitas per PC, dengan mengecualikan drive C:
+  const storageByPc = useMemo<StorageSummary[]>(() => {
+    return LOCATIONS.map((location) => {
+      const rows = driveStorage.filter(
+        (drive) =>
+          drive.scanner_name === location.code &&
+          drive.drive.trim().toUpperCase() !== "C:"
+      );
+
+      const total = rows.reduce(
+        (sum, drive) => sum + Number(drive.total_gb || 0),
+        0
+      );
+
+      const used = rows.reduce(
+        (sum, drive) => sum + Number(drive.used_gb || 0),
+        0
+      );
+
+      const free = rows.reduce(
+        (sum, drive) => sum + Number(drive.free_gb || 0),
+        0
+      );
+
+      return {
+        code: location.code,
+        name: location.name,
+        total,
+        used,
+        free,
+        percent: total > 0 ? (used / total) * 100 : 0,
+      };
+    });
+  }, [driveStorage]);
+
+  const storageTotals = useMemo(() => {
+    const reported = storageByPc.filter((pc) => pc.total > 0);
+
+    return {
+      safe: reported.filter((pc) => pc.percent < 80).length,
+      almostFull: reported.filter(
+        (pc) => pc.percent >= 80 && pc.percent < 90
+      ).length,
+      critical: reported.filter((pc) => pc.percent >= 90).length,
+      unknown: storageByPc.filter((pc) => pc.total <= 0).length,
+      reported: reported.length,
+    };
+  }, [storageByPc]);
+
   const activeAlerts = alerts.filter((a) => !a.resolved_at);
   const resolvedAlerts = alerts.filter((a) => !!a.resolved_at);
   const sentAlerts = alerts.filter((a) => !!a.email_sent_at);
@@ -401,8 +455,14 @@ function App() {
   const selected = devices.find((device) => device.code === selectedCode);
   const selectedDays = selected?.days || [];
 
+  const selectedStorage = storageByPc.find(
+    (pc) => pc.code === selectedCode
+  );
+
   const selectedDrives = driveStorage.filter(
-    (drive) => drive.scanner_name === selectedCode
+    (drive) =>
+      drive.scanner_name === selectedCode &&
+      drive.drive.trim().toUpperCase() !== "C:"
   );
 
   const monthDays = selectedDays.filter(
@@ -517,7 +577,7 @@ function App() {
             <div className="cloudmark"><Camera size={22} /></div>
             <div>
               <div>CCTV Backup Monitor</div>
-              <small style={{ color: colors.muted, fontWeight: 400 }}>
+              <small style={{ color: "#718096", fontWeight: 400 }}>
                 BO KAPAS KRAMPUNG
               </small>
             </div>
@@ -697,112 +757,69 @@ function App() {
               </div>
             </section>
 
-            {/* KAPASITAS PENYIMPANAN - TEPAT DI BAWAH KALENDER */}
+            {/* KAPASITAS PENYIMPANAN */}
             <section className="content-panel">
               <div className="section-title">
                 <div>
                   <h2><HardDrive size={18} /> Kapasitas Penyimpanan</h2>
-                  <p>
-                    Kondisi seluruh drive pada {selected.name}.
-                  </p>
+                  <p>Gabungan kapasitas drive selain C:.</p>
                 </div>
-                <span className="count-badge">
-                  {selectedDrives.length} drive
-                </span>
+                {selectedDrives.length > 0 && (
+                  <span className="count-badge">
+                    {selectedDrives.length} drive
+                  </span>
+                )}
               </div>
 
-              {selectedDrives.length > 0 ? (
-                <div className="storage-detail-grid">
-                  {selectedDrives.map((drive) => {
-                    const percent = Math.min(
-                      100,
-                      Math.max(0, Number(drive.used_percent || 0))
-                    );
+              {selectedStorage && selectedStorage.total > 0 ? (
+                <div className="storage-total">
+                  <div className="storage-total-heading">
+                    <strong>{formatGB(selectedStorage.total)}</strong>
+                    <span
+                      style={{
+                        color: storageStatus(selectedStorage.percent).color,
+                      }}
+                    >
+                      {selectedStorage.percent.toFixed(2)}% terpakai
+                    </span>
+                  </div>
 
-                    const status = storageStatus(percent);
+                  <div className="storage-total-track">
+                    <div
+                      className="storage-total-fill"
+                      style={{
+                        width: `${Math.min(100, selectedStorage.percent)}%`,
+                        background: storageStatus(selectedStorage.percent).color,
+                      }}
+                    />
+                  </div>
 
-                    return (
-                      <div
-                        className="storage-drive-card"
-                        key={`${drive.scanner_name}-${drive.drive}`}
+                  <div className="storage-total-info">
+                    <div>
+                      <span>Terpakai</span>
+                      <strong>{formatGB(selectedStorage.used)}</strong>
+                    </div>
+                    <div>
+                      <span>Tersisa</span>
+                      <strong>{formatGB(selectedStorage.free)}</strong>
+                    </div>
+                    <div>
+                      <span>Status</span>
+                      <strong
+                        style={{
+                          color: storageStatus(selectedStorage.percent).color,
+                        }}
                       >
-                        <div className="storage-drive-header">
-                          <div>
-                            <strong className="storage-drive-name">
-                              <HardDrive size={16} />
-                              Drive {drive.drive}
-                            </strong>
-                            <small>
-                              Total {formatGB(Number(drive.total_gb))}
-                            </small>
-                          </div>
-
-                          <span
-                            className="status-pill"
-                            style={{
-                              color: status.color,
-                              background: status.background,
-                            }}
-                          >
-                            {status.label}
-                          </span>
-                        </div>
-
-                        <div className="storage-progress-track">
-                          <div
-                            className="storage-progress-fill"
-                            style={{
-                              width: `${percent}%`,
-                              background:
-                                percent >= 95
-                                  ? "#dc2626"
-                                  : percent >= 90
-                                  ? "#f59e0b"
-                                  : "#16a34a",
-                            }}
-                          />
-                        </div>
-
-                        <div className="storage-progress-value">
-                          <strong>{percent.toFixed(2)}% terpakai</strong>
-                          <span>
-                            {formatGB(Number(drive.free_gb))} tersisa
-                          </span>
-                        </div>
-
-                        <div className="storage-drive-info">
-                          <div>
-                            <small>Terpakai</small>
-                            <strong>
-                              {formatGB(Number(drive.used_gb))}
-                            </strong>
-                          </div>
-                          <div>
-                            <small>Kapasitas total</small>
-                            <strong>
-                              {formatGB(Number(drive.total_gb))}
-                            </strong>
-                          </div>
-                        </div>
-
-                        <div className="storage-updated">
-                          Update terakhir:{" "}
-                          {formatDate(drive.updated_at || drive.scanned_at)}
-                        </div>
-                      </div>
-                    );
-                  })}
+                        {storageStatus(selectedStorage.percent).label}
+                      </strong>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="empty-cell">
-                  Belum ada data kapasitas drive dari lokasi ini.
+                  Belum ada data kapasitas penyimpanan.
                 </div>
               )}
-
-              <div className="table-footer">
-                AMAN: di bawah 90% · HAMPIR PENUH: 90–94,99% ·
-                KRITIS: 95% atau lebih.
-              </div>
             </section>
 
             {/* DATA BACKUP */}
@@ -920,7 +937,7 @@ function App() {
               </div>
             </div>
 
-            {/* SUMMARY */}
+            {/* SUMMARY BACKUP */}
             <div className="summary-grid">
               <div className="summary-card">
                 <span className="summary-label">Online</span>
@@ -952,6 +969,97 @@ function App() {
                 <small>Peringatan belum selesai bulan ini</small>
               </div>
             </div>
+
+            {/* RINGKASAN PENYIMPANAN */}
+            <section className="content-panel">
+              <div className="section-title">
+                <div>
+                  <h2><HardDrive size={18} /> Kondisi Penyimpanan CCTV</h2>
+                  <p>
+                    Ringkasan kapasitas 13 PC CCTV, tidak termasuk drive C:.
+                  </p>
+                </div>
+                <span className="count-badge">
+                  {storageTotals.reported} / 13 PC
+                </span>
+              </div>
+
+              <div className="storage-overview-grid">
+                <div className="storage-overview-card safe">
+                  <div className="storage-overview-top">
+                    <ShieldCheck size={20} />
+                    <span>Aman</span>
+                  </div>
+                  <strong>{storageTotals.safe}</strong>
+                  <small>PC di bawah 80%</small>
+                </div>
+
+                <div className="storage-overview-card warning">
+                  <div className="storage-overview-top">
+                    <AlertTriangle size={20} />
+                    <span>Hampir Habis</span>
+                  </div>
+                  <strong>{storageTotals.almostFull}</strong>
+                  <small>PC 80–89,99%</small>
+                </div>
+
+                <div className="storage-overview-card critical">
+                  <div className="storage-overview-top">
+                    <CircleAlert size={20} />
+                    <span>Kritis</span>
+                  </div>
+                  <strong>{storageTotals.critical}</strong>
+                  <small>PC 90% atau lebih</small>
+                </div>
+
+                <div className="storage-overview-card unknown">
+                  <div className="storage-overview-top">
+                    <HardDrive size={20} />
+                    <span>Belum Terdata</span>
+                  </div>
+                  <strong>{storageTotals.unknown}</strong>
+                  <small>Belum ada data kapasitas</small>
+                </div>
+              </div>
+
+              {(storageTotals.almostFull > 0 || storageTotals.critical > 0) && (
+                <div className="storage-warning-list">
+                  <strong>Perlu perhatian</strong>
+                  {storageByPc
+                    .filter(
+                      (pc) => pc.total > 0 && pc.percent >= 80
+                    )
+                    .sort((a, b) => b.percent - a.percent)
+                    .map((pc) => {
+                      const status = storageStatus(pc.percent);
+
+                      return (
+                        <div className="storage-warning-row" key={pc.code}>
+                          <div>
+                            <strong>{pc.name}</strong>
+                            <small>{pc.code}</small>
+                          </div>
+                          <div className="storage-warning-value">
+                            <strong>{pc.percent.toFixed(2)}%</strong>
+                            <span
+                              style={{
+                                color: status.color,
+                                background: status.background,
+                              }}
+                            >
+                              {status.label}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+
+              <div className="table-footer">
+                Status dihitung dari total kapasitas drive selain C: pada masing-masing PC.
+              </div>
+            </section>
 
             {/* MONITORING 13 UK */}
             <section className="content-panel">
