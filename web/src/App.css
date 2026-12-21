@@ -188,7 +188,7 @@ select:focus-visible {
 }
 
 .topbar {
-  height: 72px;
+  min-height: 72px;
   padding: 0 36px;
   display: flex;
   align-items: center;
@@ -217,7 +217,9 @@ select:focus-visible {
 .top-actions {
   display: flex;
   align-items: center;
-  gap: 13px;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .connection {
@@ -241,21 +243,47 @@ select:focus-visible {
 }
 
 .icon-button {
-  width: 36px;
-  height: 36px;
-  display: flex;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #e7ebf0;
+  flex-shrink: 0;
+  visibility: visible;
+  opacity: 1;
+  border: 1px solid #e2e8f0;
   background: #fff;
   color: #64748b;
   border-radius: 9px;
+  transition: all 0.2s ease;
+}
+
+.icon-button svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  visibility: visible;
+  opacity: 1;
+  stroke-width: 2;
   flex-shrink: 0;
 }
 
 .icon-button:hover {
-  background: #f5f8fc;
+  background: #f1f6ff;
   color: #1769d2;
+  border-color: #cfe0f7;
+}
+
+.top-actions button:last-child:hover {
+  color: #dc2626;
+  background: #fff1f1;
+  border-color: #fecaca;
+}
+
+.icon-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .spin {
@@ -640,9 +668,7 @@ select:focus-visible {
   border: 1px solid #e7ebf0;
   border-radius: 12px;
   padding: 16px;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .storage-drive-card:hover {
@@ -683,8 +709,6 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
-/* PROGRESS DRIVE */
-
 .storage-progress-track {
   width: 100%;
   height: 9px;
@@ -716,8 +740,6 @@ select:focus-visible {
   color: #718096;
   text-align: right;
 }
-
-/* DRIVE INFORMATION */
 
 .storage-drive-info {
   display: grid;
@@ -1367,10 +1389,6 @@ select:focus-visible {
 }
 
 @media (max-width: 900px) {
-  .summary-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .storage-detail-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1386,7 +1404,7 @@ select:focus-visible {
 
 @media (max-width: 700px) {
   .topbar {
-    height: 64px;
+    min-height: 64px;
     padding: 0 15px;
   }
 
@@ -1525,7 +1543,17 @@ select:focus-visible {
   }
 
   .top-actions {
-    gap: 7px;
+    gap: 6px;
+  }
+
+  .icon-button {
+    width: 34px;
+    height: 34px;
+  }
+
+  .icon-button svg {
+    width: 16px;
+    height: 16px;
   }
 
   .page-heading h1 {
