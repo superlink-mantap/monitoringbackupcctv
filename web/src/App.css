@@ -1,195 +1,124 @@
+/* =====================================
+   KAPASITAS PENYIMPANAN DETAIL UK
+===================================== */
 
-/* RINGKASAN PENYIMPANAN DASHBOARD */
-.storage-overview-grid {
+.storage-detail-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  margin-bottom: 18px;
 }
 
-.storage-overview-card {
-  padding: 17px;
-  border: 1px solid #e8edf3;
-  border-radius: 12px;
+.storage-drive-card {
   background: #fff;
+  border: 1px solid #e7ebf0;
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.storage-overview-top {
+.storage-drive-card:hover {
+  border-color: #cbd8e8;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+
+.storage-drive-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.storage-drive-name {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 7px;
+  font-weight: 700;
+  color: #1e293b;
+  font-size: 14px;
 }
 
-.storage-overview-card > strong {
-  display: block;
-  font-size: 32px;
-  line-height: 1.2;
-  margin: 13px 0 5px;
-  color: #172033;
-}
-
-.storage-overview-card small {
-  color: #8792a3;
-  font-size: 11px;
-}
-
-.storage-overview-card.safe .storage-overview-top {
-  color: #15803d;
-}
-
-.storage-overview-card.warning .storage-overview-top {
-  color: #b45309;
-}
-
-.storage-overview-card.critical .storage-overview-top {
-  color: #dc2626;
-}
-
-.storage-overview-card.unknown .storage-overview-top {
+.storage-drive-name svg {
   color: #64748b;
 }
 
-.storage-warning-list {
-  border-top: 1px solid #edf0f4;
-  padding-top: 15px;
-}
-
-.storage-warning-list > strong {
+.storage-drive-header small {
   display: block;
-  font-size: 13px;
-  color: #263449;
-  margin-bottom: 8px;
-}
-
-.storage-warning-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px solid #f0f2f5;
-}
-
-.storage-warning-row > div:first-child strong {
-  display: block;
-  color: #263449;
-  font-size: 13px;
-}
-
-.storage-warning-row > div:first-child small {
-  display: block;
-  color: #8792a3;
+  color: #718096;
   font-size: 11px;
-  margin-top: 3px;
+  margin-top: 5px;
 }
 
-.storage-warning-value {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.storage-warning-value > strong {
-  font-size: 14px;
-  color: #263449;
-}
-
-.storage-warning-value > span {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 5px 8px;
-  border-radius: 20px;
-}
-
-.storage-total {
-  padding: 5px 2px;
-}
-
-.storage-total-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.storage-total-heading strong {
-  font-size: 25px;
-  color: #172033;
-}
-
-.storage-total-heading span {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.storage-total-track {
+.storage-progress-track {
   width: 100%;
-  height: 12px;
-  background: #edf0f4;
+  height: 9px;
+  background: #e9edf2;
   border-radius: 20px;
   overflow: hidden;
 }
 
-.storage-total-fill {
+.storage-progress-fill {
   height: 100%;
   border-radius: 20px;
-  transition: width .3s ease;
+  transition: width 0.3s ease;
 }
 
-.storage-total-info {
+.storage-progress-value {
   display: flex;
   justify-content: space-between;
-  gap: 15px;
-  margin-top: 15px;
-}
-
-.storage-total-info span {
-  display: block;
-  color: #8792a3;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
   font-size: 11px;
 }
 
-.storage-total-info strong {
+.storage-progress-value strong {
+  color: #334155;
+}
+
+.storage-progress-value span {
+  color: #718096;
+  text-align: right;
+}
+
+.storage-drive-info {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 17px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0f3;
+}
+
+.storage-drive-info small {
   display: block;
-  color: #263449;
-  font-size: 14px;
-  margin-top: 3px;
+  color: #718096;
+  font-size: 10px;
+  margin-bottom: 5px;
 }
 
-@media (max-width: 900px) {
-  .storage-overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.storage-drive-info strong {
+  display: block;
+  font-size: 13px;
+  color: #172033;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 520px) {
-  .storage-overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
+.storage-updated {
+  color: #8993a2;
+  font-size: 10px;
+  margin-top: 14px;
+}
+
+/* RESPONSIVE STORAGE */
+
+@media (max-width: 650px) {
+  .storage-detail-grid {
+    grid-template-columns: 1fr;
   }
 
-  .storage-overview-card {
-    padding: 12px;
-  }
-
-  .storage-overview-card > strong {
-    font-size: 26px;
-  }
-
-  .storage-warning-row {
-    align-items: flex-start;
-  }
-
-  .storage-warning-value {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 5px;
-  }
-
-  .storage-total-info {
-    flex-wrap: wrap;
+  .storage-drive-card {
+    padding: 14px;
   }
 }
