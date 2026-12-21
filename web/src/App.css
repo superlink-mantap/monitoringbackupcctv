@@ -1,7 +1,107 @@
 
-/* =====================================
-   KAPASITAS PENYIMPANAN DETAIL UK
-===================================== */
+/* RINGKASAN PENYIMPANAN DASHBOARD */
+.storage-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.storage-overview-card {
+  padding: 17px;
+  border: 1px solid #e8edf3;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.storage-overview-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.storage-overview-card > strong {
+  display: block;
+  font-size: 32px;
+  line-height: 1.2;
+  margin: 13px 0 5px;
+  color: #172033;
+}
+
+.storage-overview-card small {
+  color: #8792a3;
+  font-size: 11px;
+}
+
+.storage-overview-card.safe .storage-overview-top {
+  color: #15803d;
+}
+
+.storage-overview-card.warning .storage-overview-top {
+  color: #b45309;
+}
+
+.storage-overview-card.critical .storage-overview-top {
+  color: #dc2626;
+}
+
+.storage-overview-card.unknown .storage-overview-top {
+  color: #64748b;
+}
+
+.storage-warning-list {
+  border-top: 1px solid #edf0f4;
+  padding-top: 15px;
+}
+
+.storage-warning-list > strong {
+  display: block;
+  font-size: 13px;
+  color: #263449;
+  margin-bottom: 8px;
+}
+
+.storage-warning-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.storage-warning-row > div:first-child strong {
+  display: block;
+  color: #263449;
+  font-size: 13px;
+}
+
+.storage-warning-row > div:first-child small {
+  display: block;
+  color: #8792a3;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.storage-warning-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.storage-warning-value > strong {
+  font-size: 14px;
+  color: #263449;
+}
+
+.storage-warning-value > span {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 20px;
+}
 
 .storage-total {
   padding: 5px 2px;
@@ -59,9 +159,36 @@
   margin-top: 3px;
 }
 
-/* RESPONSIVE STORAGE */
+@media (max-width: 900px) {
+  .storage-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 @media (max-width: 520px) {
+  .storage-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .storage-overview-card {
+    padding: 12px;
+  }
+
+  .storage-overview-card > strong {
+    font-size: 26px;
+  }
+
+  .storage-warning-row {
+    align-items: flex-start;
+  }
+
+  .storage-warning-value {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+
   .storage-total-info {
     flex-wrap: wrap;
   }
